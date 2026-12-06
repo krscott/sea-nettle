@@ -13,8 +13,18 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from .model import KEPT_API_KEY, as_list, as_object, flag, normalize_id, server_id_key, text
-from .report import SERVERS, WHITELIST, Attention
+from .model import (
+    KEPT_API_KEY,
+    UserMapping,
+    as_list,
+    as_object,
+    flag,
+    normalize_id,
+    same_id,
+    server_id_key,
+    text,
+)
+from .report import SERVERS, STORAGE, WHITELIST, Attention
 
 JsonObject = dict[str, object]
 
@@ -247,7 +257,7 @@ def _entry_conflicts(existing: JsonObject, want: EntryWant) -> list[Item]:
                 "conflict-entry-fallback",
                 f"its key on this server belongs to the standard user {user}, which streams "
                 "only as itself, but the entry's link fallback user is another user.",
-                f"Set the entry's link fallback user to {user} under {SERVERS}",
+                f"Set Unmapped Users to {user} in the entry's Stream step under {SERVERS}",
             )
         )
     return items
@@ -369,7 +379,7 @@ def _mapping_conflicts(mapping: JsonObject, want: LibraryMappingWant) -> list[It
         return [
             conflict(
                 f"stores {text(mapping, 'StorageMode') or 'Copy'}, not Link.",
-                "set its storage to Link",
+                f"turn it on and set its storage to Link under {STORAGE}",
             )
         ]
     mode = text(mapping, "FilterMode") or "AllowAll"
@@ -377,7 +387,8 @@ def _mapping_conflicts(mapping: JsonObject, want: LibraryMappingWant) -> list[It
     if mode != wanted:
         return [
             conflict(
-                f"filters by {mode}, but the spec asks for {wanted}.", f"set its filter to {wanted}"
+                f"filters by {mode}, but the spec asks for {wanted}.",
+                f"turn it on and set its filter to {wanted} under {STORAGE}",
             )
         ]
     return []
@@ -428,7 +439,7 @@ def user_mapping(server_id: str, want: UserMappingWant, *, enable: bool) -> Edit
                         subject=f"User {want.local_name}",
                         problem=f"a user mapping already maps {text(mapping, 'SourceUserName')} "
                         f"to {text(mapping, 'LocalUserName')}.",
-                        fix=f"Under {SERVERS}, step 4 Users, remove that mapping, then run "
+                        fix=f"Under {SERVERS}, in the Users step, remove that mapping, then run "
                         "`sea-nettle setup` again.",
                     )
                 ]
@@ -445,6 +456,95 @@ def user_mapping(server_id: str, want: UserMappingWant, *, enable: bool) -> Edit
         )
         state = "enabled" if enable else "disabled"
         return [Change(text=f"Mapped user {want.local_name} to the source ({state})")]
+
+    return edit
+
+
+def source_user_mappings(
+    replica_id: str, wants: list[UserMappingWant], mapped: tuple[UserMapping, ...]
+) -> Edit:
+    """Makes the source stream each wanted replica user's links as their own source user.
+
+    Edits the source's document, where the peer is the replica, so the mapping's "Source" side
+    is the replica user. The source streams by the first enabled mapping of a replica user,
+    and several may stream as one source user. `mapped` is the replica's enabled user mappings;
+    those the source would refuse are reported.
+    """
+
+    def edit(config: JsonObject) -> list[Item]:
+        found = find_entry(config, replica_id)
+        if found is None:
+            return [
+                Attention(
+                    code="setup-source-entry-missing",
+                    subject="Source",
+                    problem="it has no entry for this server, so it streams no links to it.",
+                    fix="Run `sudo sea-nettle setup` on the source, then again on the replica.",
+                )
+            ]
+        items: list[Item] = []
+        for want in wants:
+            own = [
+                m
+                for m in _list(found, "UserMappings")
+                if same_id(text(m, "SourceUserId"), want.local_user_id)
+            ]
+            exact = [m for m in own if same_id(text(m, "LocalUserId"), want.source_user_id)]
+            other = [m for m in own if m not in exact and flag(m, "IsEnabled", default=True)]
+            if other:
+                items.append(
+                    Attention(
+                        code="conflict-user-mapping",
+                        subject=f"User {want.local_name}",
+                        problem="the source streams their links as "
+                        f"{text(other[0], 'LocalUserName')}, not {want.source_name}.",
+                        fix=f"On the source, under {SERVERS}, remove that mapping in the Users "
+                        "step of the replica's entry, then run `sea-nettle setup` on the "
+                        "replica again.",
+                    )
+                )
+                continue
+            if any(flag(m, "IsEnabled", default=True) for m in exact):
+                continue
+            if exact:
+                exact[0]["IsEnabled"] = True
+            else:
+                _append(
+                    found,
+                    "UserMappings",
+                    {
+                        "SourceUserId": want.local_user_id,
+                        "SourceUserName": want.local_name,
+                        "LocalUserId": want.source_user_id,
+                        "LocalUserName": want.source_name,
+                        "IsEnabled": True,
+                    },
+                )
+            items.append(
+                Change(text=f"On the source, mapped replica user {want.local_name} for links")
+            )
+        if text(found, "LinkFallbackUserId"):
+            return items
+        streamed = {
+            normalize_id(text(m, "SourceUserId"))
+            for m in _list(found, "UserMappings")
+            if flag(m, "IsEnabled", default=True)
+        }
+        return items + [
+            Attention(
+                code="source-unmapped-user",
+                subject=f"User {user.local_name}",
+                problem="this server maps them, but the source does not, so it refuses their "
+                "links.",
+                fix=f"If they sign in with Peer Login as {user.source_name}, have the setup "
+                "spec's users include them, then run `sea-nettle setup` again. Otherwise, on the "
+                f"source, open the replica's entry under {SERVERS}. If its key belongs to an "
+                f"administrator, map them to {user.source_name} in the Users step. If not, "
+                "choose a user there for unmapped users, who then streams all their links.",
+            )
+            for user in mapped
+            if normalize_id(user.local_id) not in streamed
+        ]
 
     return edit
 

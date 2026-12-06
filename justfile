@@ -105,9 +105,9 @@ lint:
 check: format-check lint
     nix flake check -L --no-update-lock-file
 
-# Run the heavy NixOS VM test of a source and a replica Jellyfin.
+# Run the heavy NixOS VM tests of a source and a replica Jellyfin.
 vm-test:
-    nix build -L --no-link --no-update-lock-file .#heavyChecks.replica-login
+    nix build -L --no-link --no-update-lock-file .#heavyChecks.replica-login .#heavyChecks.server-sync-upgrade
 
 # Run every test that covers a requirement.
 verify: check vm-test

@@ -20,9 +20,9 @@ let
       <LinkCacheSizeGb>50</LinkCacheSizeGb>
       <LinkCacheRetentionDays>30</LinkCacheRetentionDays>
       <LinkCachePreCacheEpisodes>2</LinkCachePreCacheEpisodes>
-      <MaxDownloadSpeed>5</MaxDownloadSpeed>
-      <DownloadSpeedUnit>MB</DownloadSpeedUnit>
-      <!-- A file moved on the source gets a new item; Keep would leave its old link as a duplicate. -->
+      <MaxDownloadSpeed>40</MaxDownloadSpeed>
+      <DownloadSpeedUnit>Mbps</DownloadSpeedUnit>
+      <!-- A file moved on the source gets a new item; Keep would leave its old copy as a duplicate. -->
       <MissingContentAction>Delete</MissingContentAction>
       <DeleteMissingContentMode>Enabled</DeleteMissingContentMode>
     </PluginConfiguration>

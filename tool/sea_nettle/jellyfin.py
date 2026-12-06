@@ -1,4 +1,4 @@
-"""A minimal client for the local Jellyfin API, signed in as its administrator."""
+"""A minimal client for the Jellyfin API, signed in as an administrator."""
 
 from __future__ import annotations
 
@@ -94,8 +94,9 @@ class Jellyfin:
             # The token no longer works: a later run's sign-in revoked it, or the account
             # was disabled, which keeps the token for when it is enabled again.
             print(
-                "sea-nettle: Jellyfin no longer accepts this run's token. If the account was "
-                f'disabled, remove the "{CLIENT}" device under Dashboard > Devices.',
+                f"sea-nettle: Jellyfin at {self.url} no longer accepts this run's token. "
+                f'If the account was disabled, remove the "{CLIENT}" device under '
+                "Dashboard > Devices there.",
                 file=sys.stderr,
             )
         except Fatal as e:
@@ -103,11 +104,10 @@ class Jellyfin:
             return
         self.signed_out = True
 
-    @staticmethod
-    def _report_sign_out_failure(e: Fatal) -> None:
+    def _report_sign_out_failure(self, e: Fatal) -> None:
         print(
-            f"sea-nettle: could not sign out of Jellyfin: {e} Remove the "
-            f'"{CLIENT}" device under Dashboard > Devices.',
+            f"sea-nettle: could not sign out of Jellyfin at {self.url}: {e} Remove the "
+            f'"{CLIENT}" device under Dashboard > Devices there.',
             file=sys.stderr,
         )
 
@@ -128,19 +128,37 @@ def read_secret(path: Path, *, what: str) -> str:
     return password
 
 
+def authenticate(url: str, *, name: str, password: str) -> dict[str, object]:
+    """Opens a session; `administrator_session` ends it."""
+    return as_object(
+        Jellyfin(url).request(
+            "POST", "/Users/AuthenticateByName", {"Username": name, "Pw": password}
+        )
+    )
+
+
 @contextmanager
-def signed_in(url: str, *, name: str, password_file: Path) -> Generator[Jellyfin]:
-    """Signs in as the administrator, and ends the session even on failure (R-PAIR-3).
+def administrator_session(url: str, answer: dict[str, object], *, name: str) -> Generator[Jellyfin]:
+    """The session that `authenticate` opened, ended even on failure (R-PAIR-3).
 
     A failed sign-out leaves the yielded client's `signed_out` false.
     """
+    api = Jellyfin(url, token=text(answer, "AccessToken"))
+    try:
+        policy = as_object(as_object(answer.get("User")).get("Policy"))
+        if not flag(policy, "IsAdministrator", default=False):
+            raise Fatal(f"{name} is not an administrator on {url}.")
+        yield api
+    finally:
+        api.sign_out()
+
+
+@contextmanager
+def signed_in(url: str, *, name: str, password_file: Path) -> Generator[Jellyfin]:
+    """A session on this server as its administrator."""
     password = read_secret(password_file, what="the administrator password file")
     try:
-        answer = as_object(
-            Jellyfin(url).request(
-                "POST", "/Users/AuthenticateByName", {"Username": name, "Pw": password}
-            )
-        )
+        answer = authenticate(url, name=name, password=password)
     except HttpStatus as e:
         if e.status == 401:
             raise Fatal(
@@ -156,12 +174,5 @@ def signed_in(url: str, *, name: str, password_file: Path) -> Generator[Jellyfin
         raise Fatal(f"{e} Check `systemctl status jellyfin.service`.") from None
     except Fatal as e:
         raise Fatal(f"{e} Check `systemctl status jellyfin.service`.") from None
-
-    api = Jellyfin(url, token=text(answer, "AccessToken"))
-    try:
-        policy = as_object(as_object(answer.get("User")).get("Policy"))
-        if not flag(policy, "IsAdministrator", default=False):
-            raise Fatal(f"{name} is not an administrator on this server.")
+    with administrator_session(url, answer, name=name) as api:
         yield api
-    finally:
-        api.sign_out()

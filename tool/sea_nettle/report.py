@@ -8,6 +8,7 @@ from dataclasses import asdict, dataclass
 from .model import Entry, LinkCheck, Plugin, User, normalize_id, same_id, server_id_key
 
 SERVERS = "Dashboard > Server Sync > Servers"
+STORAGE = "Dashboard > Server Sync > Storage"
 WHITELIST = "Dashboard > Server Sync > Settings > Whitelist"
 RERUN = "then run `sea-nettle status` again"
 # Controls in step 2 Authentication of an entry under SERVERS.
@@ -325,11 +326,12 @@ def mapping_attention(
                     subject=subject,
                     problem=f"it maps {user.source_name} to the local user "
                     f"{user.local_name}, who no longer exists.",
-                    fix=f"Under {SERVERS}, step 4 Users, remove the mapping or map "
+                    fix=f"Under {SERVERS}, in the Users step, remove the mapping or map "
                     f"{user.source_name} to an existing user.",
                 )
             )
-        elif user.enabled and skips_user(entry, user.source_id):
+        # An entry that allows linking uses its mappings to stream links, whatever its key.
+        elif user.enabled and not entry.allow_linking and skips_user(entry, user.source_id):
             items.append(
                 Attention(
                     code="user-mapping-skipped",
@@ -361,10 +363,10 @@ def _is_guid(value: str) -> bool:
 def unmapped_users(entries: tuple[Entry, ...], users: tuple[User, ...]) -> list[Attention]:
     """Peer Login users that an administrator's key cannot stream links or history for.
 
-    Peer Login creates replica users on first sign-in; mapping them is a later step. A
-    source that holds an administrator's key streams a link as the user the replica maps,
-    so an unmapped user cannot play links. A standard user's key streams only as its own
-    user and carries only that user's history, so mappings add nothing for it.
+    Peer Login creates replica users on first sign-in; mapping them is a later step, which
+    `setup` does on both servers. Without it, the source refuses their links. A standard
+    user's key streams only as its own user and carries only that user's history, so
+    mappings add nothing for it.
     """
     if not any(e.enabled and e.access_level.lower() != "user" for e in entries):
         return []
@@ -378,9 +380,9 @@ def unmapped_users(entries: tuple[Entry, ...], users: tuple[User, ...]) -> list[
             problem="this Peer Login user has no user mapping, so they cannot play links "
             "from the source, and their watch history does not sync.",
             fix=f"If {user.name} is not in the users of sea-nettle's setup spec, add them; "
-            "then run `sudo sea-nettle setup` on the replica. Or, under "
-            f"{SERVERS}, open the source's entry and map {user.name} to their source user in "
-            "step 4 Users.",
+            "then run `sudo sea-nettle setup` on the replica. Or, on each server, open the "
+            f"other's entry under {SERVERS} and map {user.name} in the Users step; both entries' "
+            "keys must belong to administrators.",
         )
         for user in users
         if user.peer_login and normalize_id(user.id) not in mapped

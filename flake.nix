@@ -39,7 +39,10 @@
 
       # Heavy checks stay out of `checks`; `just verify` and CI on main build them.
       legacyPackages = forAllSystems (pkgs: {
-        heavyChecks.replica-login = pkgs.testers.runNixOSTest ./nix/tests/replica-login.nix;
+        heavyChecks = {
+          replica-login = pkgs.testers.runNixOSTest ./nix/tests/replica-login.nix;
+          server-sync-upgrade = pkgs.testers.runNixOSTest ./nix/tests/server-sync-upgrade.nix;
+        };
       });
 
       devShells = forAllSystems (pkgs: {

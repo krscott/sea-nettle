@@ -172,7 +172,8 @@ adds such rules to the replica's entry for the source.
 **User mapping**:
 A rule in a peer entry that says one of the peer's users and one of this
 server's users are the same person. `sea-nettle setup` adds such rules to the
-replica's entry for the source.
+replica's entry for the source, for watch history, and to the source's entry
+for the replica, which says whom the source streams a replica user's links as.
 
 **Link fallback user**:
 The source user that the source's entry for the replica names to stream links

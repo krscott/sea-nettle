@@ -127,6 +127,7 @@ class Entry:
     has_api_key: bool
     allow_private_network: bool
     mode: str
+    allow_linking: bool
     server_id: str
     enabled: bool
     access_level: str
@@ -148,6 +149,7 @@ class Entry:
             allow_private_network=flag(obj, "AllowPrivateNetwork", default=True),
             # Passed through to the link check, which reads it the same way Server Sync does.
             mode=text(obj, "Mode"),
+            allow_linking=flag(obj, "AllowLinking", default=False),
             server_id=text(obj, "ServerId"),
             enabled=flag(obj, "IsEnabled", default=True),
             access_level=text(obj, "AccessLevel"),

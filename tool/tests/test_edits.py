@@ -18,10 +18,11 @@ from sea_nettle.edits import (
     has_enabled_user_mapping,
     keep_stored_keys,
     library_mapping,
+    source_user_mappings,
     switch_on,
     user_mapping,
 )
-from sea_nettle.model import KEPT_API_KEY, as_list, as_object
+from sea_nettle.model import KEPT_API_KEY, UserMapping, as_list, as_object
 from sea_nettle.report import Attention
 from sea_nettle.setup import STATE_ONLY_OPTIONS, whitelist_items, writes_beside_media
 
@@ -270,6 +271,38 @@ def test_user_mapping() -> None:
     ]
     other = replace(want, source_user_id="ffff")
     assert codes(user_mapping(SOURCE_ID, other, enable=True)(doc)) == ["conflict-user-mapping"]
+
+
+def test_source_user_mappings() -> None:
+    # R-PAIR-9: in the source's document, the mapping's "Source" side is the replica user.
+    alice = UserMappingWant(
+        source_user_id="a1", source_name="alice", local_user_id="b1", local_name="Alice"
+    )
+    doc = config()
+    edit = source_user_mappings(SOURCE_ID, [alice], ())
+    assert changes(edit(doc)) == ["On the source, mapped replica user Alice for links"]
+    [mapping] = as_list(servers(doc)[0]["UserMappings"])
+    assert as_object(mapping)["SourceUserId"] == "b1" and as_object(mapping)["LocalUserId"] == "a1"
+    assert edit(doc) == []
+    as_object(mapping)["IsEnabled"] = False
+    assert changes(edit(doc)) == ["On the source, mapped replica user Alice for links"]
+    # Another replica user may stream as the same source user.
+    second = replace(alice, local_user_id="b2", local_name="Alice 2")
+    assert len(changes(source_user_mappings(SOURCE_ID, [second], ())(doc))) == 1
+    # A replica user streams as one source user only.
+    other = replace(alice, source_user_id="a2")
+    assert codes(source_user_mappings(SOURCE_ID, [other], ())(doc)) == ["conflict-user-mapping"]
+
+
+def test_reports_mapped_users_that_the_source_refuses() -> None:
+    dave = UserMapping(
+        source_id="a4", source_name="dave", local_id="b4", local_name="dave", enabled=True
+    )
+    edit = source_user_mappings(SOURCE_ID, [], (dave,))
+    assert codes(edit(config())) == ["source-unmapped-user"]
+    assert edit(config(LinkFallbackUserId="a9")) == []
+    mapping = {"SourceUserId": "b4", "LocalUserId": "a4", "IsEnabled": True}
+    assert edit(config(UserMappings=[mapping])) == []
 
 
 def test_switch_on() -> None:
