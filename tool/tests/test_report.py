@@ -7,7 +7,7 @@ from dataclasses import replace
 from sea_nettle.model import Entry, LinkCheck, Plugin, User
 from sea_nettle.report import Attention, Report, Snapshot, assess, build, checked_entries
 
-VERSION = "12.2.11.4"
+VERSION = "12.4.13.0"
 SOURCE_ID = "5c1b0c32d7d24fb2a8d1a7c09c8a4f11"
 SYNC_USER_ID = "0f6e2d1c-4b3a-4a59-8e7d-6c5b4a392817"
 ALICE_SOURCE_ID = "9a8b7c6d5e4f40312a1b2c3d4e5f6071"
@@ -228,6 +228,11 @@ def test_standard_user_key_skips_other_users() -> None:
     standard = entry(AccessLevel="User")
     item = only(snapshot(standard), "user-mapping-skipped")
     assert "replica-sync" in item.problem
+
+
+def test_mappings_of_an_entry_that_allows_linking_are_used_with_any_key() -> None:
+    # R-PAIR-9: the source streams links by them.
+    assert codes(snapshot(entry(AccessLevel="User", AllowLinking=True))) == []
 
 
 def test_standard_user_key_keeps_its_own_user() -> None:

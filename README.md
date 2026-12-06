@@ -24,7 +24,7 @@ just test         # plugin unit tests with the local .NET SDK
 just build        # Nix plugin package (runs the unit tests)
 just format       # format tracked files
 just check        # fast checks: formatting, lint, nix flake check
-just vm-test      # NixOS VM test of a source and a replica (needs KVM)
+just vm-test      # NixOS VM tests of a source and a replica (needs KVM)
 just verify       # check + vm-test
 just update-deps  # regenerate plugin/deps.json after changing NuGet packages
 ```

@@ -240,7 +240,7 @@ let
           in
           lib.hasInfix "--url http://127.0.0.1:8096 --admin-name admin" script
           && lib.hasInfix "--password-file /run/secrets/jellyfin-admin" script
-          && lib.hasInfix "--server-sync-version 12.2.11.4" script
+          && lib.hasInfix "--server-sync-version 12.4.13.0" script
         )
         [
           source
@@ -335,7 +335,7 @@ let
       lib.hasInfix "set -eu\n" install
       && lib.hasInfix "/plugins/Server Sync" install
       && lib.hasInfix "/plugins/Peer Login" install
-      && lib.hasInfix "jellyfin-server-sync-12.2.11.4" install
+      && lib.hasInfix "jellyfin-server-sync-12.4.13.0" install
       && lib.hasInfix "jellyfin-plugin-peer-login-" install
       && (tmpfiles replica)."${dataDir replica}/plugins".d.user == replica.services.jellyfin.user;
 

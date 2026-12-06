@@ -133,6 +133,14 @@ do not migrate or backfill unrelated requirements.
   manages the account in the dashboard, and a rebuild must not revert those
   changes.
 
+- **R-SERVER-7** [test] Moving a pair from the previously pinned Server Sync
+  version to the current one, the replica first, keeps its peer entries,
+  mappings, links, and watch history. Mapped users can play links at each step.
+
+  Rationale: A pair is upgraded in place, one server at a time, and its state
+  is slow to rebuild. Server Sync releases convert their database and settings
+  and can change which links the source streams.
+
 ## Setup commands (PAIR)
 
 - **R-PAIR-1** [test] `sea-nettle status` never changes Jellyfin or Server Sync
@@ -193,8 +201,9 @@ do not migrate or backfill unrelated requirements.
   undoing or fighting that work.
 
 - **R-PAIR-7** [test] `sea-nettle setup` grants peer caller access only to the
-  spec's sync accounts. It enables a library or user mapping only after this
-  server's link check to the peer passes; until then the mapping stays disabled.
+  spec's sync accounts. It enables a library or user mapping, on either server,
+  only after the replica's link check to the source passes; until then the
+  mapping stays disabled or is not added.
 
   Rationale: An interrupted or failed run must never leave broader permissions
   than the spec asks for, or let content and history flow before the pair is
@@ -207,3 +216,11 @@ do not migrate or backfill unrelated requirements.
   Rationale: The source media may be the only copy and is read-only to
   Jellyfin (R-SERVER-4). A library set to write beside it would fail those
   writes and lose what it generated.
+
+- **R-PAIR-9** [test] With an administrator as the source's sync account, the
+  source streams a spec user's links as that user's own source user.
+  `sea-nettle setup` on the replica sets this up once the user has signed in to
+  the replica.
+
+  Rationale: The source's library access, parental ratings, and playback limits
+  apply to each user. Streaming everyone as one user would bypass them.

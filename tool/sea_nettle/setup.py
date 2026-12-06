@@ -1,6 +1,7 @@
 """`sea-nettle setup`: makes this server's side of the spec true, then reports like `status`.
 
-Each run works on its own server only, signed in as its administrator. It adds what is
+Each run works on its own server, signed in as its administrator. The one exception is a
+replica's run that adds user mappings on the source (docs/adr/0004). It adds what is
 missing and enables what the spec asks for once the link check passes; it never removes,
 disables, or rewrites what exists (R-PAIR-6). Steps that need the peer's side wait for a
 later run, after `setup` has run there.
@@ -18,7 +19,14 @@ from pathlib import Path
 
 from . import edits
 from .edits import Change, Edit, EntryWant, Item, JsonObject, SignedIn
-from .jellyfin import Fatal, HttpStatus, Jellyfin, read_secret
+from .jellyfin import (
+    Fatal,
+    HttpStatus,
+    Jellyfin,
+    administrator_session,
+    authenticate,
+    read_secret,
+)
 from .model import (
     PEER_LOGIN_PROVIDER,
     SERVER_SYNC_ID,
@@ -87,22 +95,25 @@ class Run:
     def note(self, code: str, subject: str, problem: str, fix: str) -> None:
         self.items.append(Attention(code=code, subject=subject, problem=problem, fix=fix))
 
-    def config(self) -> JsonObject:
-        """Server Sync's configuration document, with no key material in it."""
-        config = as_object(self.api.get(CONFIG))
+    def config(self, api: Jellyfin | None = None) -> JsonObject:
+        """Server Sync's configuration document, with no key material in it.
+
+        This server's, unless `api` is a session on the peer.
+        """
+        config = as_object((api or self.api).get(CONFIG))
         edits.keep_stored_keys(config)
         return config
 
-    def edit_config(self, edit_list: list[Edit]) -> bool:
+    def edit_config(self, edit_list: list[Edit], api: Jellyfin | None = None) -> bool:
         """Applies the edits to the document as it is now, and saves it if they changed it.
 
         Returns whether it saved.
         """
-        config = self.config()
+        config = self.config(api)
         items = [item for edit in edit_list for item in edit(config)]
         changed = any(isinstance(i, Change) for i in items)
         if changed:
-            self.api.request("POST", CONFIG, config)
+            (api or self.api).request("POST", CONFIG, config)
         self.items += items
         return changed
 
@@ -524,7 +535,10 @@ def run_setup(run: Run) -> None:
         return
     # R-PAIR-7: mappings are enabled only once this server's link check passes.
     linked = not link_attention(entry, check_link(run.api, entry))
-    edit_list = mapping_edits(run, entry, server_id=server_id, enable=linked)
+    users = mappable_users(run, entry)
+    edit_list = library_mapping_edits(run, entry, server_id=server_id, enable=linked) + [
+        edits.user_mapping(server_id, user, enable=linked) for user in users
+    ]
     if not edit_list:
         return
     if linked:
@@ -551,12 +565,66 @@ def run_setup(run: Run) -> None:
             f"Fix the peer's problem below, {RERUN}.",
         )
     run.edit_config(edit_list)
+    if linked and users:
+        map_users_on_source(run, users)
 
 
-def mapping_edits(run: Run, entry: Entry, *, server_id: str, enable: bool) -> list[Edit]:
-    return library_mapping_edits(
-        run, entry, server_id=server_id, enable=enable
-    ) + user_mapping_edits(run, entry, server_id=server_id, enable=enable)
+def map_users_on_source(run: Run, users: list[edits.UserMappingWant]) -> None:
+    """Adds the replica's user mappings to the source's entry for it, the other way round.
+
+    The source streams a link only as the user its own entry maps. It cannot add these
+    mappings itself: the replica's sync account may be a standard user, who cannot list
+    users, and only the replica knows which of its users are Peer Login users.
+    """
+    source = run.spec.source
+    account = source.sync_account
+    subject = f"Peer {source.url}"
+    replica_id = text(as_object(run.api.get("/System/Info/Public")), "Id")
+    edit_list = [
+        edits.user_mapping(
+            replica_id,
+            edits.UserMappingWant(
+                source_user_id=user.local_user_id,
+                source_name=user.local_name,
+                local_user_id=user.source_user_id,
+                local_name=user.source_name,
+            ),
+            enable=True,
+            on_source=True,
+        )
+        for user in users
+    ]
+    try:
+        password = read_secret(account.password_file, what=f"{account.name}'s password file")
+        answer = authenticate(source.url, name=account.name, password=password)
+        with administrator_session(source.url, answer, name=account.name) as api:
+            if edits.find_entry(run.config(api), replica_id) is None:
+                run.note(
+                    "setup-source-entry-missing",
+                    subject,
+                    "the source has no entry for this server, so users cannot be mapped there.",
+                    "Run `sudo sea-nettle setup` on the source, then again on the replica.",
+                )
+            else:
+                run.edit_config(edit_list, api)
+    except Fatal as e:
+        run.note(
+            "setup-source-mappings",
+            subject,
+            f"users could not be mapped on the source, which refuses the links of users it "
+            f"does not map: {e}",
+            f"Check that {account.password_file} holds {account.name}'s password, and that "
+            f"{account.name} is an enabled administrator on the source; {RERUN}.",
+        )
+        return
+    if not api.signed_out:
+        # `sign_out` has said why (R-PAIR-3).
+        run.note(
+            "setup-source-session",
+            subject,
+            f"the session that setup opened there as {account.name} could not be ended.",
+            'On the source, remove the "sea-nettle" device under Dashboard > Devices.',
+        )
 
 
 def library_mapping_edits(run: Run, entry: Entry, *, server_id: str, enable: bool) -> list[Edit]:
@@ -610,10 +678,9 @@ def library_mapping_edits(run: Run, entry: Entry, *, server_id: str, enable: boo
     return edit_list
 
 
-def user_mapping_edits(run: Run, entry: Entry, *, server_id: str, enable: bool) -> list[Edit]:
-    """Maps each spec user to their Peer Login account, when the source account is an
-    administrator. Its key streams links as the user the replica maps, so an unmapped
-    user cannot stream; a limited key streams only as itself and needs no mappings."""
+def mappable_users(run: Run, entry: Entry) -> list[edits.UserMappingWant]:
+    """The spec users who have a Peer Login user here, when the source's sync account is an
+    administrator. A standard user's key streams links only as itself and needs no mappings."""
     if not run.spec.users or not run.spec.source.sync_account.administrator:
         return []
     answer = run.api.request(
@@ -621,7 +688,7 @@ def user_mapping_edits(run: Run, entry: Entry, *, server_id: str, enable: bool) 
     )
     source_users = {text(u, "Name").lower(): u for u in map(as_object, as_list(answer))}
     local_users = run.users()
-    edit_list: list[Edit] = []
+    users: list[edits.UserMappingWant] = []
     for person in run.spec.users:
         source_user = source_users.get(person.name.lower())
         local = local_users.get(person.name.lower())
@@ -657,19 +724,15 @@ def user_mapping_edits(run: Run, entry: Entry, *, server_id: str, enable: bool) 
                 f"{person.name} from the spec's users; {RERUN}.",
             )
             continue
-        edit_list.append(
-            edits.user_mapping(
-                server_id,
-                edits.UserMappingWant(
-                    source_user_id=text(source_user, "Id"),
-                    source_name=text(source_user, "Name"),
-                    local_user_id=text(local, "Id"),
-                    local_name=text(local, "Name"),
-                ),
-                enable=enable,
+        users.append(
+            edits.UserMappingWant(
+                source_user_id=text(source_user, "Id"),
+                source_name=text(source_user, "Name"),
+                local_user_id=text(local, "Id"),
+                local_name=text(local, "Name"),
             )
         )
-    return edit_list
+    return users
 
 
 def resolve_whitelist(

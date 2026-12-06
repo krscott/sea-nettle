@@ -151,7 +151,7 @@ def run_status(url: str, password_file: Path) -> int:
             "--password-file",
             str(password_file),
             "--server-sync-version",
-            "12.2.11.4",
+            "12.4.13.0",
             "status",
             "--json",
         ]
@@ -170,7 +170,7 @@ def healthy(state: Stub) -> None:
     )
     state.answers["GET /Plugins"] = (
         200,
-        [{"Id": "ebd650b56f4c4ccbb10d23dffb3a7286", "Version": "12.2.11.4", "Status": "Active"}],
+        [{"Id": "ebd650b56f4c4ccbb10d23dffb3a7286", "Version": "12.4.13.0", "Status": "Active"}],
     )
     state.answers[f"GET {CONFIG_PATH}"] = (
         200,

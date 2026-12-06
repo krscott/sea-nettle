@@ -10,10 +10,10 @@ let
   cfg = config.sea-nettle.jellyfin;
   # The flake's `checks.tool` runs the tests; hosts need not build pyright.
   tool = (pkgs.callPackage ../../tool/package.nix { }).overridePythonAttrs { doCheck = false; };
-  version = "12.2.11.4";
-  archive = pkgs.fetchurl {
-    url = "https://github.com/JPKribs/jellyfin-plugin-serversync/releases/download/v${version}/jellyfin-plugin-serversync-${version}.zip";
-    hash = "sha256-u5uP9m2hi+JnLQ9peAPgO/exSqikF/DECpCFpcpS8P0=";
+  version = "12.4.13.0";
+  payload = pkgs.callPackage ./server-sync-release.nix {
+    inherit version;
+    hash = "sha256-xwQYiRWuyknr7Q+qsa+VyzBXF7q6wVuCRLbmw8oAEQo=";
   };
   inherit (lib) mkOption types;
 
@@ -126,13 +126,6 @@ let
       "${config.services.jellyfin.dataDir}/replica"
     ]
   );
-
-  payload =
-    pkgs.runCommand "jellyfin-server-sync-${version}" { nativeBuildInputs = [ pkgs.unzip ]; }
-      ''
-        mkdir -p "$out"
-        unzip -q ${archive} -d "$out"
-      '';
 in
 {
   imports = [
@@ -165,7 +158,7 @@ in
             users = mkOption {
               type = types.attrsOf user;
               default = { };
-              description = "Ordinary source users, by name. With an administrator source account, each is mapped to their replica account after their first replica sign-in; the source streams their links only through that mapping.";
+              description = "Source users, by name. With an administrator as the source's sync account, the first setup run on the replica after their first replica sign-in maps each to their replica user, on both servers; the source streams their links only through that mapping.";
             };
             syncHistory = mkOption {
               type = types.bool;

@@ -396,14 +396,24 @@ def _extend_whitelist(mapping: JsonObject, want: LibraryMappingWant) -> list[Ite
 
 @dataclass(kw_only=True, frozen=True)
 class UserMappingWant:
+    """A user mapping in a peer entry. As in Server Sync's fields, "source" is the peer's
+    side and "local" is the side of the server that holds the entry, in either role."""
+
     source_user_id: str
     source_name: str
     local_user_id: str
     local_name: str
 
 
-def user_mapping(server_id: str, want: UserMappingWant, *, enable: bool) -> Edit:
-    """Maps a source user to their Peer Login account, disabled unless `enable`."""
+def user_mapping(
+    server_id: str, want: UserMappingWant, *, enable: bool, on_source: bool = False
+) -> Edit:
+    """Maps a peer's user to this server's, disabled unless `enable`.
+
+    With `on_source`, the document is the source's, and the mapping says which source user a
+    replica user streams links as. Several replica users may stream as one source user.
+    """
+    where, peer = ("On the source: ", "replica") if on_source else ("", "source")
 
     def edit(config: JsonObject) -> list[Item]:
         found = find_entry(config, server_id)
@@ -419,17 +429,18 @@ def user_mapping(server_id: str, want: UserMappingWant, *, enable: bool) -> Edit
             if same_local and same_source:
                 if enable and not flag(mapping, "IsEnabled", default=True):
                     mapping["IsEnabled"] = True
-                    return [Change(text=f"Enabled the user mapping for {want.local_name}")]
+                    return [Change(text=f"{where}Enabled the user mapping for {want.local_name}")]
                 return []
-            if same_local or same_source:
+            if same_source or (same_local and not on_source):
                 return [
                     Attention(
                         code="conflict-user-mapping",
                         subject=f"User {want.local_name}",
-                        problem=f"a user mapping already maps {text(mapping, 'SourceUserName')} "
-                        f"to {text(mapping, 'LocalUserName')}.",
-                        fix=f"Under {SERVERS}, step 4 Users, remove that mapping, then run "
-                        "`sea-nettle setup` again.",
+                        problem=f"{where.lower()}a user mapping already maps "
+                        f"{text(mapping, 'SourceUserName')} to {text(mapping, 'LocalUserName')}.",
+                        fix=f"{where}Under {SERVERS}, in the {peer}'s entry, remove that "
+                        "mapping in the Users step, then run `sea-nettle setup` again on the "
+                        "replica.",
                     )
                 ]
         _append(
@@ -444,7 +455,7 @@ def user_mapping(server_id: str, want: UserMappingWant, *, enable: bool) -> Edit
             },
         )
         state = "enabled" if enable else "disabled"
-        return [Change(text=f"Mapped user {want.local_name} to the source ({state})")]
+        return [Change(text=f"{where}Mapped user {want.local_name} to the {peer} ({state})")]
 
     return edit
 

@@ -272,6 +272,28 @@ def test_user_mapping() -> None:
     assert codes(user_mapping(SOURCE_ID, other, enable=True)(doc)) == ["conflict-user-mapping"]
 
 
+def test_user_mapping_on_the_source() -> None:
+    # R-PAIR-9: the entry's "source" side is the peer, here the replica.
+    alice = UserMappingWant(
+        source_user_id="11112222333344445555666677778888",
+        source_name="Alice",
+        local_user_id="9a8b7c6d5e4f40312a1b2c3d4e5f6071",
+        local_name="alice",
+    )
+    doc = config()
+    edit = user_mapping(SOURCE_ID, alice, enable=True, on_source=True)
+    assert changes(edit(doc)) == ["On the source: Mapped user alice to the replica (enabled)"]
+    assert edit(doc) == []
+    # Another replica user may stream as the same source user.
+    second = replace(alice, source_user_id="ffff")
+    edit = user_mapping(SOURCE_ID, second, enable=True, on_source=True)
+    assert changes(edit(doc)) == ["On the source: Mapped user alice to the replica (enabled)"]
+    # A replica user streams as one source user only.
+    other = replace(alice, local_user_id="eeee")
+    edit = user_mapping(SOURCE_ID, other, enable=True, on_source=True)
+    assert codes(edit(doc)) == ["conflict-user-mapping"]
+
+
 def test_switch_on() -> None:
     doc: JsonObject = {"EnableContentSync": False}
     assert changes(switch_on("EnableContentSync", "content sync")(doc)) == [
