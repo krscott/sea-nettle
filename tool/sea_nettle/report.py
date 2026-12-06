@@ -381,7 +381,8 @@ def unmapped_users(entries: tuple[Entry, ...], users: tuple[User, ...]) -> list[
             "from the source, and their watch history does not sync.",
             fix=f"If {user.name} is not in the users of sea-nettle's setup spec, add them; "
             "then run `sudo sea-nettle setup` on the replica. Or, on each server, open the "
-            f"other's entry under {SERVERS} and map {user.name} in the Users step.",
+            f"other's entry under {SERVERS} and map {user.name} in the Users step; both entries' "
+            "keys must belong to administrators.",
         )
         for user in users
         if user.peer_login and normalize_id(user.id) not in mapped

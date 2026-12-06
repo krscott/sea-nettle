@@ -116,7 +116,9 @@ rebuild, and uninstall it in the dashboard.
 Before changing plugin versions, take a Jellyfin backup and check the release's
 Jellyfin compatibility. The modules assert the supported Jellyfin version.
 To upgrade a pair, upgrade the replica, run `sudo sea-nettle setup` there and fix
-what it reports, then upgrade the source.
+what it reports, then upgrade the source. For a pair without a setup spec, map
+the replica's users in the source's entry in the dashboard instead of running
+setup.
 
 ## Setting up a pair
 
@@ -199,8 +201,9 @@ Jellyfin's state, not beside the media.
   the pair, the source streams no links for a replica user without an enabled
   user mapping in the source's entry, such as the replica's initial
   administrator. To map a user who is not in the spec, add the mapping in the
-  dashboard on both servers. Watch history can sync. A compromised replica has
-  administrator access to the source.
+  dashboard on both servers; the source's dashboard offers replica users only
+  when the replica's sync account is an administrator too. Watch history can
+  sync. A compromised replica has administrator access to the source.
 
 Setup never changes an existing user's administrator rights or library
 access. It reports a sync account whose administrator rights differ from the

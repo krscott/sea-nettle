@@ -124,6 +124,10 @@ in
         report = setup(replica, replica_admin, 0)
         assert report["changes"] == ["On the source, mapped replica user alice for links"], report
         assert plays(alice_token, "alice", clip)
+        # Scheduled syncs run while the versions differ.
+        run_task(replica, replica_admin, "ServerSyncContent")
+        run_task(replica, replica_admin, "ServerSyncInformation")
+        assert link_files() == files and user_data()["Played"]
         before["source"] = entries(source, source_admin)
 
     with subtest("R-SERVER-7: the upgraded pair keeps its state, plays links, and syncs"):

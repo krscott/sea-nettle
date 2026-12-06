@@ -536,9 +536,12 @@ def source_user_mappings(
                 subject=f"User {user.local_name}",
                 problem="this server maps them, but the source does not, so it refuses their "
                 "links.",
-                fix=f"Add them to the users of the setup spec and run `sea-nettle setup` again; "
-                f"or on the source, under {SERVERS}, map them in the Users step of the "
-                "replica's entry.",
+                fix=f"If they sign in with Peer Login as {user.source_name}, have the setup "
+                "spec's users include them, then run `sea-nettle setup` again. Otherwise, on the "
+                f"source, open the replica's entry under {SERVERS}. If its key belongs to an "
+                f"administrator, map them to {user.source_name} in the Users step. If not, "
+                "choose a user for Unmapped Users in the Stream step, who then streams the links "
+                "of every unmapped replica user.",
             )
             for user in mapped
             if normalize_id(user.local_id) not in streamed
