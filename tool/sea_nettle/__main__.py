@@ -58,7 +58,7 @@ def parser() -> argparse.ArgumentParser:
         "setup",
         help="set up this server's side of the spec, then report like status",
         description="Create what the spec asks for on this server and enable its mappings "
-        "once the link check passes. Never removes, disables, or rewrites existing "
+        "once the link check passes; on a replica, also map its users on the source. Never removes, disables, or rewrites existing "
         "configuration. Run it on both servers until neither reports anything.",
     )
     setup_command.add_argument("--json", action="store_true", help="print the report as JSON")

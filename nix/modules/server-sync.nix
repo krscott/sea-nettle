@@ -169,7 +169,7 @@ in
         }
       );
       default = null;
-      description = "What `sea-nettle setup` sets up. Use the same value on both servers; each run sets up its own side.";
+      description = "What `sea-nettle setup` sets up. Use the same value on both servers; each run sets up its own side, and the replica's also maps users on the source.";
     };
   };
 

@@ -115,7 +115,8 @@ rebuild, and uninstall it in the dashboard.
 
 Before changing plugin versions, take a Jellyfin backup and check the release's
 Jellyfin compatibility. The modules assert the supported Jellyfin version.
-Upgrade a pair's replica before its source.
+To upgrade a pair, upgrade the replica, run `sudo sea-nettle setup` there and fix
+what it reports, then upgrade the source.
 
 ## Setting up a pair
 
@@ -150,7 +151,7 @@ sea-nettle.jellyfin.setup = {
     # Or: content = "all";
     content.whitelist = [ "Big Buck Bunny (2008)" ];
   };
-  # Created on the source when missing; mapped on the replica.
+  # Created on the source when missing; mapped on both servers.
   users = {
     alice = { };
     bob.passwordFile = "/run/secrets/jellyfin-bob";
@@ -198,7 +199,8 @@ Jellyfin's state, not beside the media.
   the pair, the source streams no links for a replica user without an enabled
   user mapping in the source's entry, such as the replica's initial
   administrator. To map a user who is not in the spec, add the mapping in the
-  dashboard on both servers. Watch history can sync. A compromised replica has administrator access to the source.
+  dashboard on both servers. Watch history can sync. A compromised replica has
+  administrator access to the source.
 
 Setup never changes an existing user's administrator rights or library
 access. It reports a sync account whose administrator rights differ from the
@@ -212,8 +214,8 @@ spec, such as an entry with another URL or a mapping to another library, the
 report names the conflict and how to resolve it. To stop syncing a library,
 user, or whitelist item, remove it from the spec before disabling or removing
 it, or the next run turns it on or adds it again. Don't edit Server Sync in
-the dashboard of either server while setup runs: its configuration is saved whole, so a save at
-the same moment can be lost.
+the dashboard of either server while setup runs: its configuration is saved
+whole, so a save at the same moment can be lost.
 
 Exit statuses are the same as for `status`, below. An invalid spec exits 1
 before anything changes.
@@ -233,7 +235,8 @@ copied, not linked.
   including a file's old path after it moves there. The `replica` module seeds
   it as **Delete**, under the same condition as the link cache defaults. Server
   Sync holds a deletion for approval when it cannot be sure it wrote the file.
-  Links whose file is gone are always removed on the next full scan.
+  A link whose file is gone is removed whatever this is set to. A link that the
+  whitelist no longer covers follows this setting.
 - The source's link limits for the replica: streams at once, per-user limits,
   and speeds.
 - User settings and metadata sync.
@@ -259,7 +262,8 @@ It lists each peer with Server Sync's link check verdict, then what needs
 attention and how to fix it: unreachable or unpaired peers, peers that do not
 list this server, missing or wrong server IDs, mappings to deleted libraries
 or users, and Peer Login users without a user mapping. Disabled entries are not
-checked. `--json` prints the same report as JSON.
+checked. `status` on the replica does not see the source's user mappings;
+`sudo sea-nettle setup` there checks them. `--json` prints the same report as JSON.
 
 | Exit status | Meaning |
 | --- | --- |

@@ -389,6 +389,5 @@ in
         user = api(source, "GET", f"/Users/{source_user_id(name)}", token=source_admin)
         policy = dict(user["Policy"], EnableMediaPlayback=allowed)
         api(source, "POST", f"/Users/{user['Id']}/Policy", policy, token=source_admin, expect=204)
-
   '';
 }

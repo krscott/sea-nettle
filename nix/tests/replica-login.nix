@@ -271,8 +271,8 @@ in
           # Carol has not signed in to the replica yet; that needs no attention.
           assert codes(report) == [] and [w["code"] for w in report["waiting"]] == ["setup-user-deferred"], report
           # R-PAIR-9
-          on_source = [c for c in report["changes"] if c.startswith("On the source: ")]
-          assert on_source == [f"On the source: Mapped user {name} to the replica (enabled)" for name in ["Alice", "bob", "source-admin"]], report
+          on_source = [c for c in report["changes"] if c.startswith("On the source, ")]
+          assert on_source == [f"On the source, mapped replica user {name} for links" for name in ["Alice", "bob", "source-admin"]], report
           config = server_sync_config(replica, replica_admin)
           assert config["EnableContentSync"] and config["EnableHistorySync"]
           entry = config["Servers"][0]
@@ -289,7 +289,7 @@ in
           report = setup(replica, replica_admin, 0)
           assert report["changes"] == [
               "Mapped user carol to the source (enabled)",
-              "On the source: Mapped user carol to the replica (enabled)",
+              "On the source, mapped replica user carol for links",
           ], report
           assert attention(source, source_admin, 0) == []
 

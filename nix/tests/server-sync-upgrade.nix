@@ -1,5 +1,6 @@
 # R-SERVER-7: a working pair moves from the previously pinned Server Sync to the current one, the
-# replica first. When changing the pin, set `previous` to the pin it replaces.
+# replica first. When changing the pin, set `previous` to the pin it replaces, and replace the steps
+# marked "This upgrade", which check what changes between these two versions.
 { pkgs, lib, ... }:
 
 let
@@ -89,10 +90,11 @@ in
         setup(replica, replica_admin, 3)
         setup(source, source_admin, 3)
         assert codes(setup(replica, replica_admin, 3)) == ["server-sync-version"]
-        # A pair set up before `setup` mapped users on the source.
+        # This upgrade: a pair set up before `setup` mapped users on the source.
         set_entry(source, source_admin, UserMappings=[])
-        # A replica seeded before speeds were in Mbps. Without the link cache, each play asks the source.
+        # This upgrade: a replica seeded before speeds were in Mbps.
         edit_server_sync_config(replica, replica_admin, lambda c: c.update(MaxDownloadSpeed=5, DownloadSpeedUnit="MB"))
+        # Without the link cache, each play asks the source.
         set_mapping(replica, replica_admin, ExcludeFromLinkCache=True)
         clip = sync_links()
         alice_token = sign_in(replica, "alice", "alice-1")
@@ -109,6 +111,7 @@ in
     with subtest("R-SERVER-7: the upgraded replica keeps its state and plays links from the previous source"):
         replica_admin = upgrade(replica, "replica-admin")
         assert entries(replica, replica_admin) == before["replica"]
+        # This upgrade: the speed's unit and the database schema change.
         config = server_sync_config(replica, replica_admin)
         assert (config["MaxDownloadSpeed"], config["DownloadSpeedUnit"]) == (42, "Mbps"), config
         wait_for(lambda: schema(replica) > old_schema["replica"])
@@ -117,14 +120,16 @@ in
         assert plays(alice_token, "alice", clip)
 
     with subtest("R-PAIR-9, R-SERVER-7: setup on the replica maps its users on the previous source"):
+        # This upgrade: the mapping is new.
         report = setup(replica, replica_admin, 0)
-        assert report["changes"] == ["On the source: Mapped user alice to the replica (enabled)"], report
+        assert report["changes"] == ["On the source, mapped replica user alice for links"], report
         assert plays(alice_token, "alice", clip)
         before["source"] = entries(source, source_admin)
 
     with subtest("R-SERVER-7: the upgraded pair keeps its state, plays links, and syncs"):
         source_admin = upgrade(source, "source-admin")
         assert entries(source, source_admin) == before["source"]
+        # This upgrade: the database schema changes.
         wait_for(lambda: schema(source) > old_schema["source"])
         assert attention(source, source_admin, 0) == []
         assert attention(replica, replica_admin, 0) == []

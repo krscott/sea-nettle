@@ -36,8 +36,8 @@
   output; add them under `legacyPackages.<system>.heavyChecks`. If cold builds
   exceed the budget, add a Nix store cache to CI before cutting checks.
 - When changing the Server Sync pin, read its changelogs since the current pin
-  for upgrade steps, and set `previous` in `nix/tests/server-sync-upgrade.nix` to
-  the pin it replaces. Some releases must run before later ones can.
+  for upgrade steps, and update `nix/tests/server-sync-upgrade.nix` as its header
+  says. Some releases must run before later ones can.
 - After changing NuGet package references, run `just update-deps` and commit
   `plugin/deps.json`.
 - The Jellyfin version is pinned in three places that must agree: the

@@ -22,7 +22,7 @@ let
       <LinkCachePreCacheEpisodes>2</LinkCachePreCacheEpisodes>
       <MaxDownloadSpeed>40</MaxDownloadSpeed>
       <DownloadSpeedUnit>Mbps</DownloadSpeedUnit>
-      <!-- For copies: a file moved on the source gets a new item, and Keep would leave the old copy as a duplicate. -->
+      <!-- A file moved on the source gets a new item; Keep would leave its old copy as a duplicate. -->
       <MissingContentAction>Delete</MissingContentAction>
       <DeleteMissingContentMode>Enabled</DeleteMissingContentMode>
     </PluginConfiguration>

@@ -90,25 +90,36 @@ ALICE = UserMappingWant(
 
 
 class Replica(Jellyfin):
-    def __init__(self) -> None:
+    """The replica's Jellyfin, whose entry for the source maps Alice."""
+
+    def __init__(self, source_user: str) -> None:
         super().__init__("http://replica")
+        self.mapping = {
+            "SourceUserId": source_user,
+            "LocalUserId": "b1",
+            "LocalUserName": "Alice",
+            "IsEnabled": True,
+        }
 
     def request(
         self, method: str, path: str, body: object = None, *, timeout: float = 30
     ) -> object:
-        assert (method, path) == ("GET", "/System/Info/Public")
-        return {"Id": REPLICA_ID}
+        assert method == "GET"
+        if path == "/System/Info/Public":
+            return {"Id": REPLICA_ID}
+        assert path == CONFIG
+        return {"Servers": [{"ServerId": SOURCE_ID, "UserMappings": [self.mapping]}]}
 
 
-def mapped_on_source(url: str, password_file: Path) -> Run:
+def mapped_on_source(url: str, password_file: Path, *, source_user: str = "a1") -> Run:
     value = copy.deepcopy(SPEC)
     source = as_object(value["source"])
     source["url"] = url
     as_object(source["syncAccount"])["passwordFile"] = str(password_file)
     spec = parse(value, role="replica", admin_name="admin")
     assert isinstance(spec, Spec), spec
-    run = Run(Replica(), spec, role="replica", replica_root=Path("/r"))
-    map_users_on_source(run, [ALICE])
+    run = Run(Replica(source_user), spec, role="replica", replica_root=Path("/r"))
+    map_users_on_source(run, [ALICE], server_id=SOURCE_ID)
     return run
 
 
@@ -136,7 +147,7 @@ def test_maps_users_on_the_source_and_signs_out(
     state, url = stub
     source_stub(state, {"ServerId": REPLICA_ID, "UserMappings": []})
     outcome = mapped_on_source(url, sync_password).outcome()
-    assert outcome.changes == ("On the source: Mapped user alice to the replica (enabled)",)
+    assert outcome.changes == ("On the source, mapped replica user Alice for links",)
     assert outcome.attention == ()
     assert state.calls[-2:] == [f"POST {CONFIG}", "POST /Sessions/Logout"]
 
@@ -151,6 +162,16 @@ def test_existing_mapping_on_the_source_is_not_saved_again(
     assert outcome.changes == ()
     assert outcome.attention == ()
     assert f"POST {CONFIG}" not in state.calls
+
+
+def test_user_whose_replica_mapping_conflicts_is_not_mapped_on_the_source(
+    stub: tuple[Stub, str], sync_password: Path
+) -> None:
+    state, url = stub
+    source_stub(state, {"ServerId": REPLICA_ID, "UserMappings": []})
+    outcome = mapped_on_source(url, sync_password, source_user="family").outcome()
+    assert outcome.changes == ()
+    assert [a.code for a in outcome.attention] == ["source-unmapped-user"]
 
 
 def test_source_without_an_entry_for_the_replica(

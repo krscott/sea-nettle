@@ -135,7 +135,9 @@ do not migrate or backfill unrelated requirements.
 
 - **R-SERVER-7** [test] Moving a pair from the previously pinned Server Sync
   version to the current one, the replica first, keeps its peer entries,
-  mappings, links, and watch history. Mapped users can play links at each step.
+  mappings, links, and watch history. Spec users who have signed in to the
+  replica can play links at each step, when `sea-nettle setup` runs on the
+  replica before the source moves.
 
   Rationale: A pair is upgraded in place, one server at a time, and its state
   is slow to rebuild. Server Sync releases convert their database and settings
@@ -220,7 +222,7 @@ do not migrate or backfill unrelated requirements.
 - **R-PAIR-9** [test] With an administrator as the source's sync account, the
   source streams a spec user's links as that user's own source user.
   `sea-nettle setup` on the replica sets this up once the user has signed in to
-  the replica.
+  the replica, and reports other mapped users whose links the source refuses.
 
   Rationale: The source's library access, parental ratings, and playback limits
   apply to each user. Streaming everyone as one user would bypass them.

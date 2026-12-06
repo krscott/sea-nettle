@@ -565,56 +565,44 @@ def run_setup(run: Run) -> None:
             f"Fix the peer's problem below, {RERUN}.",
         )
     run.edit_config(edit_list)
-    if linked and users:
-        map_users_on_source(run, users)
+    if linked and run.spec.source.sync_account.administrator:
+        map_users_on_source(run, users, server_id=server_id)
 
 
-def map_users_on_source(run: Run, users: list[edits.UserMappingWant]) -> None:
-    """Adds the replica's user mappings to the source's entry for it, the other way round.
+def map_users_on_source(run: Run, users: list[edits.UserMappingWant], *, server_id: str) -> None:
+    """Maps the users this server maps on the source too, which streams links only by its own
+    mappings (R-PAIR-9).
 
-    The source streams a link only as the user its own entry maps. It cannot add these
-    mappings itself: the replica's sync account may be a standard user, who cannot list
-    users, and only the replica knows which of its users are Peer Login users.
+    The source cannot add them itself: the replica's sync account may be a standard user, who
+    cannot list users, and only the replica knows which of its users are Peer Login users.
     """
+    found = edits.find_entry(run.config(), server_id)
+    mapped = tuple(m for m in (Entry.from_json(found).user_mappings if found else ()) if m.enabled)
+    if not mapped:
+        return
+    # A user whose mapping here conflicts with the spec stays as they are on the source too.
+    pairs = {(normalize_id(m.source_id), normalize_id(m.local_id)) for m in mapped}
+    wants = [
+        u for u in users if (normalize_id(u.source_user_id), normalize_id(u.local_user_id)) in pairs
+    ]
+    replica_id = text(as_object(run.api.get("/System/Info/Public")), "Id")
     source = run.spec.source
     account = source.sync_account
     subject = f"Peer {source.url}"
-    replica_id = text(as_object(run.api.get("/System/Info/Public")), "Id")
-    edit_list = [
-        edits.user_mapping(
-            replica_id,
-            edits.UserMappingWant(
-                source_user_id=user.local_user_id,
-                source_name=user.local_name,
-                local_user_id=user.source_user_id,
-                local_name=user.source_name,
-            ),
-            enable=True,
-            on_source=True,
-        )
-        for user in users
-    ]
     try:
         password = read_secret(account.password_file, what=f"{account.name}'s password file")
         answer = authenticate(source.url, name=account.name, password=password)
         with administrator_session(source.url, answer, name=account.name) as api:
-            if edits.find_entry(run.config(api), replica_id) is None:
-                run.note(
-                    "setup-source-entry-missing",
-                    subject,
-                    "the source has no entry for this server, so users cannot be mapped there.",
-                    "Run `sudo sea-nettle setup` on the source, then again on the replica.",
-                )
-            else:
-                run.edit_config(edit_list, api)
+            run.edit_config([edits.source_user_mappings(replica_id, wants, mapped)], api)
     except Fatal as e:
         run.note(
             "setup-source-mappings",
             subject,
-            f"users could not be mapped on the source, which refuses the links of users it "
-            f"does not map: {e}",
-            f"Check that {account.password_file} holds {account.name}'s password, and that "
-            f"{account.name} is an enabled administrator on the source; {RERUN}.",
+            "setup could not map users on the source, which refuses the links of users it does "
+            f"not map: {e}",
+            f"Fix that error. If the source refused the sign-in, check that "
+            f"{account.password_file} holds {account.name}'s password and that {account.name} "
+            f"is an enabled administrator there; {RERUN}.",
         )
         return
     if not api.signed_out:

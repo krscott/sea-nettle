@@ -8,6 +8,7 @@ from dataclasses import asdict, dataclass
 from .model import Entry, LinkCheck, Plugin, User, normalize_id, same_id, server_id_key
 
 SERVERS = "Dashboard > Server Sync > Servers"
+STORAGE = "Dashboard > Server Sync > Storage"
 WHITELIST = "Dashboard > Server Sync > Settings > Whitelist"
 RERUN = "then run `sea-nettle status` again"
 # Controls in step 2 Authentication of an entry under SERVERS.
