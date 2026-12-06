@@ -116,9 +116,11 @@ rebuild, and uninstall it in the dashboard.
 Before changing plugin versions, take a Jellyfin backup and check the release's
 Jellyfin compatibility. The modules assert the supported Jellyfin version.
 To upgrade a pair, upgrade the replica, run `sudo sea-nettle setup` there and fix
-what it reports, then upgrade the source. For a pair without a setup spec, map
-the replica's users in the source's entry in the dashboard instead of running
-setup.
+what it reports, then upgrade the source. For a pair without a setup spec,
+edit the source's entry in the dashboard instead of running setup. If the
+replica's key belongs to a standard user, choose that user for unmapped users.
+Otherwise map the replica's users, or choose a user for unmapped users if the
+entry cannot list them.
 
 ## Setting up a pair
 

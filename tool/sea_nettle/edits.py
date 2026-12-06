@@ -540,8 +540,7 @@ def source_user_mappings(
                 "spec's users include them, then run `sea-nettle setup` again. Otherwise, on the "
                 f"source, open the replica's entry under {SERVERS}. If its key belongs to an "
                 f"administrator, map them to {user.source_name} in the Users step. If not, "
-                "choose a user for Unmapped Users in the Stream step, who then streams the links "
-                "of every unmapped replica user.",
+                "choose a user there for unmapped users, who then streams all their links.",
             )
             for user in mapped
             if normalize_id(user.local_id) not in streamed

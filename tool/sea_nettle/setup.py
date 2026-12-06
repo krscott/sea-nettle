@@ -536,12 +536,20 @@ def run_setup(run: Run) -> None:
     # R-PAIR-7: mappings are enabled only once this server's link check passes.
     linked = not link_attention(entry, check_link(run.api, entry))
     users = mappable_users(run, entry)
-    edit_list = library_mapping_edits(run, entry, server_id=server_id, enable=linked) + [
-        edits.user_mapping(server_id, user, enable=linked) for user in users
+    map_on_replica(run, entry, users, server_id=server_id, enable=linked)
+    if linked and run.spec.source.sync_account.administrator:
+        map_users_on_source(run, users, server_id=server_id)
+
+
+def map_on_replica(
+    run: Run, entry: Entry, users: list[edits.UserMappingWant], *, server_id: str, enable: bool
+) -> None:
+    edit_list = library_mapping_edits(run, entry, server_id=server_id, enable=enable) + [
+        edits.user_mapping(server_id, user, enable=enable) for user in users
     ]
     if not edit_list:
         return
-    if linked:
+    if enable:
         edit_list.append(
             edits.switch_on(
                 "EnableContentSync",
@@ -565,8 +573,6 @@ def run_setup(run: Run) -> None:
             f"Fix the peer's problem below, {RERUN}.",
         )
     run.edit_config(edit_list)
-    if linked and run.spec.source.sync_account.administrator:
-        map_users_on_source(run, users, server_id=server_id)
 
 
 def map_users_on_source(run: Run, users: list[edits.UserMappingWant], *, server_id: str) -> None:
